@@ -1,9 +1,14 @@
+use std::cell::RefCell;
 use std::collections::HashMap;
+use std::ops::Deref;
+use std::pin::Pin;
 use std::sync::{Arc, OnceLock, RwLock};
+use std::task::{Context, Poll};
 
-use demarcate_core::{PlatformTransactionManager, TransactionError, TransactionStatus};
+use demarcate_core::{PlatformTransactionManager, Propagation, TransactionError, TransactionStatus, synchronization};
 
 use crate::attribute::TransactionAttribute;
+use crate::no_manager::no_manager;
 
 #[derive(Default)]
 struct Managers {
@@ -108,7 +113,7 @@ impl TransactionManagerRegistry {
         attribute: &TransactionAttribute,
     ) -> Result<Arc<dyn PlatformTransactionManager>, TransactionError> {
         let managers = self.managers.read().expect("registry lock");
-        if let Some(qualifier) = attribute.qualifier.as_deref().filter(|qualifier| !qualifier.trim().is_empty()) {
+        if let Some(qualifier) = qualifier(attribute) {
             return managers.named.get(qualifier).cloned().ok_or_else(|| {
                 TransactionError::InvalidState(format!(
                     "No transaction manager is registered with qualifier '{qualifier}'. Install it with \
@@ -128,10 +133,84 @@ impl TransactionManagerRegistry {
             )
         })
     }
+
+    pub(crate) fn manager_of_call(
+        &self,
+        attribute: &TransactionAttribute,
+    ) -> Result<Arc<dyn PlatformTransactionManager>, TransactionError> {
+        let determined = self.determine_transaction_manager(attribute);
+        let runs_without_manager = attribute.definition.propagation == Propagation::Never
+            && qualifier(attribute).is_none()
+            && !synchronization::is_actual_transaction_active();
+        match determined {
+            Err(_) if runs_without_manager => Ok(no_manager()),
+            determined => determined,
+        }
+    }
+}
+
+fn qualifier(attribute: &TransactionAttribute) -> Option<&str> {
+    attribute.qualifier.as_deref().filter(|qualifier| !qualifier.trim().is_empty())
 }
 
 /// Returns the global registry that `#[transactional]` functions use.
+///
+/// A future that runs in [`testing::with_registry`](crate::testing::with_registry) uses the
+/// registry given there instead.
 pub fn registry() -> &'static TransactionManagerRegistry {
     static REGISTRY: OnceLock<TransactionManagerRegistry> = OnceLock::new();
     REGISTRY.get_or_init(TransactionManagerRegistry::new)
+}
+
+thread_local! {
+    static SCOPED: RefCell<Option<Arc<TransactionManagerRegistry>>> = const { RefCell::new(None) };
+}
+
+pub(crate) enum ActiveRegistry {
+    Global(&'static TransactionManagerRegistry),
+    Scoped(Arc<TransactionManagerRegistry>),
+}
+
+impl Deref for ActiveRegistry {
+    type Target = TransactionManagerRegistry;
+    fn deref(&self) -> &Self::Target {
+        match self {
+            Self::Global(registry) => registry,
+            Self::Scoped(registry) => registry,
+        }
+    }
+}
+
+pub(crate) fn active_registry() -> ActiveRegistry {
+    match SCOPED.try_with(|scoped| scoped.borrow().clone()).ok().flatten() {
+        Some(registry) => ActiveRegistry::Scoped(registry),
+        None => ActiveRegistry::Global(registry()),
+    }
+}
+
+pub(crate) struct WithRegistry<F> {
+    registry: Arc<TransactionManagerRegistry>,
+    future: Pin<Box<F>>,
+}
+
+impl<F> WithRegistry<F> {
+    pub(crate) fn new(registry: Arc<TransactionManagerRegistry>, future: F) -> Self {
+        Self { registry, future: Box::pin(future) }
+    }
+}
+
+impl<F: Future> Future for WithRegistry<F> {
+    type Output = F::Output;
+
+    fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
+        struct Restore(Option<Arc<TransactionManagerRegistry>>);
+        impl Drop for Restore {
+            fn drop(&mut self) {
+                let _ = SCOPED.try_with(|scoped| scoped.replace(self.0.take()));
+            }
+        }
+        let entered = Some(self.registry.clone());
+        let _restore = Restore(SCOPED.try_with(|scoped| scoped.replace(entered)).ok().flatten());
+        self.future.as_mut().poll(cx)
+    }
 }

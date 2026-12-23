@@ -6,7 +6,7 @@ use std::sync::Arc;
 use demarcate_core::{CatchUnwind, PlatformTransactionManager, TransactionError, TransactionStatus, synchronization};
 
 use crate::attribute::TransactionAttribute;
-use crate::registry::{FunctionRollbackEvent, registry};
+use crate::registry::{FunctionRollbackEvent, active_registry};
 
 /// The transaction of the `#[transactional]` function that is running: its settings, its name
 /// and its status.
@@ -54,6 +54,9 @@ pub fn current_transaction_status() -> Result<Arc<dyn TransactionStatus>, Transa
 /// Runs the future in a transaction as the attribute says, with the manager that the attribute
 /// names in the global [`registry`](crate::registry).
 ///
+/// A function with [`Propagation::Never`](demarcate_core::Propagation::Never) that names no manager
+/// also runs when no default manager is registered, as long as no transaction is active.
+///
 /// This is what `#[transactional]` expands to. `function_path` is the path of the
 /// function. It becomes the name of the transaction, unless the attribute sets a descriptor or
 /// its definition sets a name.
@@ -80,7 +83,7 @@ where
     E: From<TransactionError> + 'static,
     Fut: Future<Output = Result<T, E>>,
 {
-    let manager = registry().determine_transaction_manager(&attribute)?;
+    let manager = active_registry().manager_of_call(&attribute)?;
     invoke_with_manager(manager, attribute, function_path, invocation).await
 }
 
@@ -126,7 +129,7 @@ where
 
     match outcome {
         Err(panic) => {
-            registry().publish_rollback(&FunctionRollbackEvent {
+            active_registry().publish_rollback(&FunctionRollbackEvent {
                 function: info.function.clone(),
                 failure: "panic",
                 transaction: status.clone(),
@@ -141,7 +144,7 @@ where
             let rollback =
                 info.attribute.rollback_on_type(Some(&application as &dyn Any), TypeId::of::<E>(), type_name::<E>());
             let completed = if rollback {
-                registry().publish_rollback(&FunctionRollbackEvent {
+                active_registry().publish_rollback(&FunctionRollbackEvent {
                     function: info.function.clone(),
                     failure: type_name::<E>(),
                     transaction: status.clone(),

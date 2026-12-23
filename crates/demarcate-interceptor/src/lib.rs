@@ -12,7 +12,9 @@
 
 mod aspect;
 mod attribute;
+mod no_manager;
 mod registry;
+pub mod testing;
 
 pub use aspect::{
     TransactionInfo, current_transaction_info, current_transaction_status, invoke_with_manager,

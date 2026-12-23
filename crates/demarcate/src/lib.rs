@@ -74,6 +74,7 @@
 //! - [`TransactionTemplate`] to set a transaction boundary in code.
 //! - [`on_transaction`] and [`TransactionSynchronization`] to run code at a phase of the
 //!   transaction.
+//! - [`testing`] to roll back the transaction of a test, and to give a test its own managers.
 //! - [`connection::ConnectionBackend`] to support another connection library, and
 //!   [`TransactionDriver`] for a resource that is not a database connection.
 
@@ -89,7 +90,7 @@ pub use demarcate_core::*;
 pub use demarcate_interceptor::{
     FunctionRollbackEvent, RollbackRule, TransactionAttribute, TransactionInfo, TransactionManagerRegistry,
     current_transaction_info, current_transaction_status, error_chain_contains, invoke_with_manager,
-    invoke_within_transaction, registry,
+    invoke_within_transaction, registry, testing,
 };
 #[doc(hidden)]
 pub use demarcate_interceptor::{TransactionalReturn, assert_transactional_return};
