@@ -24,14 +24,14 @@ diesel-async-mysql = ["dep:demarcate-diesel-async", "demarcate-diesel-async/mysq
 tokio-postgres = ["dep:demarcate-tokio-postgres"]
 
 [dependencies]
-demarcate-connection = { path = "../demarcate-connection", version = "0.2.3" }
-demarcate-core = { path = "../demarcate-core", version = "0.2.3" }
-demarcate-diesel-async = { path = "../demarcate-diesel-async", version = "0.2.3", optional = true, default-features = false }
-demarcate-interceptor = { path = "../demarcate-interceptor", version = "0.2.3" }
-demarcate-macros = { path = "../demarcate-macros", version = "0.2.3" }
-demarcate-sea-orm = { path = "../demarcate-sea-orm", version = "0.2.3", optional = true }
-demarcate-sqlx = { path = "../demarcate-sqlx", version = "0.2.3", optional = true, default-features = false }
-demarcate-tokio-postgres = { path = "../demarcate-tokio-postgres", version = "0.2.3", optional = true }
+demarcate-connection = { path = "../demarcate-connection", version = "0.2.4" }
+demarcate-core = { path = "../demarcate-core", version = "0.2.4" }
+demarcate-diesel-async = { path = "../demarcate-diesel-async", version = "0.2.4", optional = true, default-features = false }
+demarcate-interceptor = { path = "../demarcate-interceptor", version = "0.2.4" }
+demarcate-macros = { path = "../demarcate-macros", version = "0.2.4" }
+demarcate-sea-orm = { path = "../demarcate-sea-orm", version = "0.2.4", optional = true }
+demarcate-sqlx = { path = "../demarcate-sqlx", version = "0.2.4", optional = true, default-features = false }
+demarcate-tokio-postgres = { path = "../demarcate-tokio-postgres", version = "0.2.4", optional = true }
 
 [dev-dependencies]
 demarcate = { path = ".", features = ["sqlx-postgres", "sqlx-mysql", "sqlx-sqlite", "sea-orm", "tokio-postgres", "diesel-async-postgres", "diesel-async-mysql"] }
