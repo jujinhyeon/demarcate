@@ -12,7 +12,7 @@ jobs:
   test:
     name: newest dependency versions
     runs-on: ubuntu-latest
-    if: ${{ github.repository_owner == 'HarryJhin' }}
+    if: ${{ github.repository_owner == 'jujinhyeon' }}
     services:
       postgres:
         image: postgres:18

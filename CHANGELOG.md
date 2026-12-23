@@ -8,11 +8,11 @@ All crates of the workspace share one version.
 
 ## [Unreleased]
 
-## [0.2.3](https://github.com/HarryJhin/demarcate/compare/v0.2.2...v0.2.3) - 2026-11-22
+## [0.2.3](https://github.com/jujinhyeon/demarcate/compare/v0.2.2...v0.2.3) - 2026-11-22
 
 ### Other
 
-- reduce transaction allocations ([#14](https://github.com/HarryJhin/demarcate/pull/14))
+- reduce transaction allocations ([#14](https://github.com/jujinhyeon/demarcate/pull/14))
 
 ### Changed
 
@@ -25,31 +25,31 @@ All crates of the workspace share one version.
   process-local identities are valid while the backend is alive and must
   not be persisted or treated as stable names.
 
-## [0.2.2](https://github.com/HarryJhin/demarcate/compare/v0.2.1...v0.2.2) - 2026-11-20
+## [0.2.2](https://github.com/jujinhyeon/demarcate/compare/v0.2.1...v0.2.2) - 2026-11-20
 
 ### Other
 
-- describe the crates.io dependency and build docs.rs with all features ([#11](https://github.com/HarryJhin/demarcate/pull/11))
+- describe the crates.io dependency and build docs.rs with all features ([#11](https://github.com/jujinhyeon/demarcate/pull/11))
 
-## [0.2.1](https://github.com/HarryJhin/demarcate/compare/v0.2.0...v0.2.1) - 2026-11-19
-
-### Added
-
-- install the transaction manager in one call ([#9](https://github.com/HarryJhin/demarcate/pull/9))
-
-### Fixed
-
-- build the examples against any version of the workspace ([#7](https://github.com/HarryJhin/demarcate/pull/7))
-
-## [0.2.0](https://github.com/HarryJhin/demarcate/compare/v0.1.0...v0.2.0) - 2026-11-18
+## [0.2.1](https://github.com/jujinhyeon/demarcate/compare/v0.2.0...v0.2.1) - 2026-11-19
 
 ### Added
 
-- add drivers for more databases and connection libraries ([#5](https://github.com/HarryJhin/demarcate/pull/5))
+- install the transaction manager in one call ([#9](https://github.com/jujinhyeon/demarcate/pull/9))
 
 ### Fixed
 
-- declare the dependency versions that are tested ([#3](https://github.com/HarryJhin/demarcate/pull/3))
+- build the examples against any version of the workspace ([#7](https://github.com/jujinhyeon/demarcate/pull/7))
+
+## [0.2.0](https://github.com/jujinhyeon/demarcate/compare/v0.1.0...v0.2.0) - 2026-11-18
+
+### Added
+
+- add drivers for more databases and connection libraries ([#5](https://github.com/jujinhyeon/demarcate/pull/5))
+
+### Fixed
+
+- declare the dependency versions that are tested ([#3](https://github.com/jujinhyeon/demarcate/pull/3))
 
 ## [0.1.0] - 2026-11-19
 
