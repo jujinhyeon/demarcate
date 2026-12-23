@@ -27,7 +27,7 @@ fn errors(name: &str, source: &str) -> Vec<(String, String)> {
     .unwrap();
 
     let output = Command::new(env!("CARGO"))
-        .args(["check", "--offline", "--quiet", "--message-format=short"])
+        .args(["check", "--offline", "--quiet", "--message-format=short", "--color=never"])
         .current_dir(&directory)
         .env("CARGO_TARGET_DIR", workspace.join("target"))
         .output()
