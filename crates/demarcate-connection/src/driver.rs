@@ -101,7 +101,7 @@ impl<B: ConnectionBackend> ConnectionDriver<B> {
                 if self.source.backend().ends_transaction(&error) {
                     holder.mark_ended();
                 } else {
-                    holder.mark_aborted();
+                    holder.statement_aborted();
                 }
                 Err(SavepointError::Backend(error))
             }

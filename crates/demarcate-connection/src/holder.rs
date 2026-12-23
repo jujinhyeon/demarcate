@@ -132,10 +132,17 @@ impl<B: ConnectionBackend> ConnectionHolder<B> {
     }
     /// Records that a statement failed with an error that can have left the transaction unable to
     /// commit. The commit then asks the backend whether the transaction is still usable.
+    ///
+    /// A pool that cannot see the outcome of the statements calls this each time it hands out the
+    /// connection. The statement time limit therefore stays in use.
     pub fn mark_aborted(&self) {
+        self.resume_statement_limit();
         let depth = self.savepoints.lock().expect("savepoints lock").len();
         let mut aborted = self.aborted_depth.lock().expect("aborted lock");
         *aborted = Some(aborted.map_or(depth, |existing| existing.min(depth)));
+    }
+    pub(crate) fn statement_aborted(&self) {
+        self.mark_aborted();
         self.statement_limit.lock().expect("statement limit lock").suspended = true;
     }
     /// Records that the database executed a statement on the connection of this transaction.
@@ -144,6 +151,9 @@ impl<B: ConnectionBackend> ConnectionHolder<B> {
     /// example because the application rolled back to a savepoint with SQL of its own. The
     /// rollback can have undone the statement time limit, so the next statement sets it again.
     pub fn statement_succeeded(&self) {
+        self.resume_statement_limit();
+    }
+    fn resume_statement_limit(&self) {
         let mut limit = self.statement_limit.lock().expect("statement limit lock");
         if limit.suspended {
             *limit = StatementLimit::default();
@@ -171,7 +181,7 @@ impl<B: ConnectionBackend> ConnectionHolder<B> {
         if self.backend.ends_transaction(error) {
             self.mark_ended();
         } else if self.backend.taints_transaction(error) {
-            self.mark_aborted();
+            self.statement_aborted();
         }
     }
     pub(crate) fn check_not_ended(&self) -> Result<(), TransactionError> {
