@@ -11,5 +11,5 @@ keywords = ["transaction", "database", "spring", "async"]
 categories = ["database", "asynchronous"]
 
 [dependencies]
-demarcate-core = { path = "../demarcate-core", version = "0.2.3", default-features = false }
+demarcate-core = { path = "../demarcate-core", version = "0.2.4", default-features = false }
 tracing = { workspace = true }

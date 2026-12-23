@@ -8,6 +8,25 @@ All crates of the workspace share one version.
 
 ## [Unreleased]
 
+## [0.2.4](https://github.com/jujinhyeon/demarcate/compare/v0.2.3...v0.2.4) - 2026-12-23
+
+### Added
+
+- install a pool with manager settings
+- add test support and run Never functions without a manager
+
+### Fixed
+
+- *(connection)* keep renewing the statement timeout when a driver cannot see failures
+- *(macros)* report a type mismatch at the expression in a transactional function
+
+### Other
+
+- read compiler errors without color codes
+- shorten the timeout and testing sections
+- describe test support, manager settings and error conversion
+- *(connection)* set the statement timeout once per half of the time limit
+
 ## [0.2.3](https://github.com/jujinhyeon/demarcate/compare/v0.2.2...v0.2.3) - 2026-11-22
 
 ### Other
