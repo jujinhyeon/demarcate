@@ -132,6 +132,10 @@ impl Arguments {
     }
 }
 
+const NO_RESULT: &str = "`#[transactional]` needs this function to return `Result<T, E>` where `E: \
+     From<demarcate::TransactionError>`, but it returns `()`. On an `impl` block `#[transactional]` applies to every \
+     `async fn` in the block; move a method that is not transactional to a separate `impl` block without the attribute";
+
 fn wrap(attribute: &TokenStream2, owner: Option<&Type>, sig: &Signature, block: &Block) -> TokenStream2 {
     let name = &sig.ident;
     let identification = match owner {
@@ -140,22 +144,34 @@ fn wrap(attribute: &TokenStream2, owner: Option<&Type>, sig: &Signature, block: 
         },
         None => quote! { ::core::concat!(::core::module_path!(), "::", ::core::stringify!(#name)) },
     };
-    let check = match &sig.output {
-        syn::ReturnType::Type(_, ty) if quote!(#ty).to_string().contains("impl ") => quote! {},
-        syn::ReturnType::Type(_, ty) => {
-            quote_spanned! { ty.span() => ::demarcate::assert_transactional_return::<#ty>(); }
-        }
+    let (check, output_type) = match &sig.output {
+        syn::ReturnType::Type(_, ty) if quote!(#ty).to_string().contains("impl ") => (quote! {}, quote! {}),
+        syn::ReturnType::Type(_, ty) => (
+            quote_spanned! { ty.span() => ::demarcate::assert_transactional_return::<#ty>(); },
+            // An `async` block has no return type. This `return` gives it one, so that the compiler reports a
+            // mismatch at the expression in the body and not at the attribute.
+            quote! {
+                #[allow(unreachable_code, clippy::all, clippy::pedantic, clippy::nursery, clippy::restriction)]
+                if false {
+                    let output: #ty = loop {};
+                    return output;
+                }
+            },
+        ),
         syn::ReturnType::Default => {
-            quote_spanned! { sig.ident.span() => ::demarcate::assert_transactional_return::<()>(); }
+            let error = quote_spanned! { sig.ident.span() => ::core::compile_error!(#NO_RESULT); };
+            let statements = &block.stmts;
+            return quote! { { #error #(#statements)* } };
         }
     };
+    let statements = &block.stmts;
     quote! {
         {
             #check
             ::demarcate::invoke_within_transaction(
                 #attribute,
                 #identification,
-                ::std::boxed::Box::pin(async move #block),
+                ::std::boxed::Box::pin(async move { #output_type #(#statements)* }),
             )
             .await
         }
