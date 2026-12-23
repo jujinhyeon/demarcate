@@ -8,6 +8,16 @@ All crates of the workspace share one version.
 
 ## [Unreleased]
 
+## [0.2.5](https://github.com/jujinhyeon/demarcate/compare/v0.2.4...v0.2.5) - 2026-12-23
+
+### Fixed
+
+- *(macros)* compile in a crate that forbids lints
+
+### Other
+
+- describe the timeout after a SQL rollback to a savepoint
+
 ## [0.2.4](https://github.com/jujinhyeon/demarcate/compare/v0.2.3...v0.2.4) - 2026-12-23
 
 ### Added
