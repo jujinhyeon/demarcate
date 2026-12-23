@@ -145,7 +145,7 @@ enum MailError {
 
 A function with `propagation = Never` that names no manager also runs in a
 process without a default manager, as long as no transaction is active. A
-test of such a function needs no database.
+test can call such a function without `install`.
 
 On an `impl` block the attribute applies to every `async fn` in the block,
 and a declaration on a method overrides it, as with a class-level
@@ -272,10 +272,9 @@ savepoints.
 - `timeout` is checked when a connection is used. A function that passes
   its deadline and runs no more queries still commits. A query after the
   deadline fails with `TimedOut`. On PostgreSQL the server also cancels a
-  statement that is running at the deadline. demarcate sends that limit
-  before the first statement and again when less than half of it remains,
-  so a running statement can exceed the deadline by up to half of the
-  timeout.
+  running statement, but that statement can exceed the deadline by up to
+  half of the timeout: demarcate sends the server the remaining time before
+  the first statement and again only when less than half of it remains.
 - Each nested `#[transactional]` call adds stack depth. A recursion of
   more than about a hundred transactional calls can overflow the stack
   of a Tokio worker thread in a debug build.
@@ -373,14 +372,12 @@ loud:
 
 ## Testing your code
 
-`demarcate::testing` has two functions for tests:
-
-- `rolled_back(future)` runs the future in a transaction that always rolls
-  back, and returns its output. The transactional functions that it calls
-  join that transaction. A `RequiresNew` function still commits its own.
-- `with_registry(registry, future)` gives the future its own transaction
-  managers, so that tests of one process can use different pools or
-  settings without `install`.
+- `demarcate::testing::rolled_back(future)` runs the future in a transaction
+  that always rolls back, and returns its output. A `RequiresNew` function
+  that it calls still commits its own transaction.
+- `demarcate::testing::with_registry(registry, future)` gives the future its
+  own transaction managers, so that tests of one process can use different
+  pools or settings without `install`.
 
 ```rust
 let registry = TransactionManagerRegistry::new();
