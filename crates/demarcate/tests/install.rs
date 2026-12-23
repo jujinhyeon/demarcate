@@ -431,3 +431,53 @@ async fn install_from_env_reads_the_environment_of_the_process() {
         }
     }
 }
+
+struct WithSettings {
+    pool: demarcate::sqlite::TransactionalPool,
+}
+
+impl WithSettings {
+    #[transactional(transaction_manager = "install-with")]
+    async fn add_and_try(&self, note: &str, attempt: &str) -> Result<(), Error> {
+        add(&self.pool, note).await?;
+        assert!(matches!(self.attempt(attempt).await, Err(Error::Rejected)));
+        Ok(())
+    }
+
+    #[transactional(transaction_manager = "install-with", propagation = Nested)]
+    async fn attempt(&self, note: &str) -> Result<(), Error> {
+        add(&self.pool, note).await?;
+        Err(Error::Rejected)
+    }
+
+    #[transactional(transaction_manager = "install-with")]
+    async fn add_late(&self, note: &str) -> Result<(), Error> {
+        tokio::time::sleep(Duration::from_millis(1100)).await;
+        add(&self.pool, note).await
+    }
+}
+
+#[tokio::test]
+async fn install_with_as_uses_the_given_settings() {
+    let raw = sqlite("with-settings").await;
+    let settings = demarcate::ManagerSettings {
+        default_timeout: Some(Duration::from_secs(1)),
+        ..demarcate::sqlite::default_manager_settings()
+    };
+    let pool = demarcate::sqlite::install_with_as("install-with", raw.clone(), settings.clone()).unwrap();
+    let service = WithSettings { pool };
+
+    service.add_and_try("kept", "attempted").await.unwrap();
+    let late = service.add_late("late").await;
+
+    assert!(
+        matches!(&late, Err(Error::Sql(sqlx::Error::Configuration(error)))
+            if matches!(error.downcast_ref(), Some(TransactionError::TimedOut(_)))),
+        "{late:?}"
+    );
+    assert_eq!(notes(&raw).await, ["kept"]);
+    assert_eq!(
+        demarcate::sqlite::install_with_as("install-with", raw, settings).map(|_| ()),
+        Err(InstallError::NameAlreadyInstalled("install-with".into()))
+    );
+}

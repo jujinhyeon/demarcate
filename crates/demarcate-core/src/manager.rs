@@ -101,7 +101,9 @@ pub struct ManagerSettings {
     pub transaction_synchronization: SynchronizationMode,
     /// The timeout of a transaction whose definition has none. The default is `None`: no timeout.
     pub default_timeout: Option<Duration>,
-    /// Whether [`Propagation::Nested`] is allowed. The default is `false`.
+    /// Whether [`Propagation::Nested`] and savepoints are allowed. The default is `false`, because a
+    /// driver may not support them. For a database connection, start from
+    /// `default_manager_settings()` of the driver module, which allows them.
     pub nested_transaction_allowed: bool,
     /// Whether a call that joins a transaction fails when its definition asks for another isolation
     /// level, or for a read-write transaction while the existing one is read-only.

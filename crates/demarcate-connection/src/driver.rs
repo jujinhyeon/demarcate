@@ -29,7 +29,10 @@ impl<B: ConnectionBackend> ConnectionTransactionObject<B> {
     fn holder_for_savepoint(&self) -> Result<Arc<ConnectionHolder<B>>, TransactionError> {
         if !self.savepoint_allowed {
             return Err(TransactionError::NestedNotSupported(
-                "Transaction manager does not allow nested transactions".into(),
+                "Transaction manager does not allow nested transactions. ManagerSettings::default() does not \
+                 allow them; start from default_manager_settings() of demarcate_connection, or set \
+                 ManagerSettings::nested_transaction_allowed to true"
+                    .into(),
             ));
         }
         self.holder().ok_or_else(|| {

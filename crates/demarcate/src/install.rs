@@ -140,6 +140,47 @@ macro_rules! install_functions {
             install_manager(Some(name), pool.into(), $crate::connection::default_manager_settings())
         }
 
+        /// Creates the transaction manager for the given pool with the given settings and installs it
+        /// as the default manager.
+        ///
+        /// Start from [`default_manager_settings`], which allows nested transactions.
+        /// `ManagerSettings::default()` does not allow them.
+        ///
+        /// ```ignore
+        /// let settings = ManagerSettings {
+        ///     default_timeout: Some(Duration::from_secs(5)),
+        ///     ..default_manager_settings()
+        /// };
+        /// let pool = install_with(pool, settings)?;
+        /// ```
+        ///
+        /// # Errors
+        ///
+        /// Returns an error when a default manager is already installed.
+        pub fn install_with(
+            pool: impl Into<$pool>,
+            settings: $crate::ManagerSettings,
+        ) -> Result<$pool, $crate::InstallError> {
+            install_manager(None, pool.into(), settings)
+        }
+
+        /// Creates the transaction manager for the given pool with the given settings and installs it
+        /// under a name. See [`install_with`] for the settings.
+        ///
+        /// # Errors
+        ///
+        /// Returns an error when a manager is already installed under the name, and when the name
+        /// is empty.
+        pub fn install_with_as(
+            name: &str,
+            pool: impl Into<$pool>,
+            settings: $crate::ManagerSettings,
+        ) -> Result<$pool, $crate::InstallError> {
+            install_manager(Some(name), pool.into(), settings)
+        }
+
+        pub use $crate::connection::default_manager_settings;
+
         fn install_manager(
             name: Option<&str>,
             pool: $pool,
