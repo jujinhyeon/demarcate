@@ -275,6 +275,10 @@ savepoints.
   running statement, but that statement can exceed the deadline by up to
   half of the timeout: demarcate sends the server the remaining time before
   the first statement and again only when less than half of it remains.
+  A `ROLLBACK TO SAVEPOINT` run as SQL can bring back an earlier, longer
+  limit, and a statement after it can then exceed the deadline by up to the
+  whole timeout. Use a `Nested` transaction or the savepoint methods of
+  `TransactionStatus` instead.
 - Each nested `#[transactional]` call adds stack depth. A recursion of
   more than about a hundred transactional calls can overflow the stack
   of a Tokio worker thread in a debug build.
