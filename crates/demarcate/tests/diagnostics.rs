@@ -92,6 +92,22 @@ impl Service {
 }
 
 #[test]
+fn a_transactional_function_compiles_where_a_lint_is_forbidden() {
+    let errors = errors(
+        "demarcate-diagnostics-forbid",
+        "#[forbid(unreachable_code)]
+impl Service {
+    #[transactional]
+    pub async fn count(&self) -> Result<i64, demarcate::TransactionError> {
+        Ok(self.value)
+    }
+}
+",
+    );
+    assert!(errors.is_empty(), "{errors:?}");
+}
+
+#[test]
 fn functions_of_every_shape_compile_without_a_warning() {
     let errors = errors(
         "demarcate-diagnostics-valid",

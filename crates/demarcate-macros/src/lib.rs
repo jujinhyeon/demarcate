@@ -149,11 +149,10 @@ fn wrap(attribute: &TokenStream2, owner: Option<&Type>, sig: &Signature, block: 
         syn::ReturnType::Type(_, ty) => (
             quote_spanned! { ty.span() => ::demarcate::assert_transactional_return::<#ty>(); },
             // An `async` block has no return type. This `return` gives it one, so that the compiler reports a
-            // mismatch at the expression in the body and not at the attribute.
+            // mismatch at the expression in the body and not at the attribute. It has no `#[allow]`, because a crate
+            // that forbids the lint would not compile.
             quote! {
-                #[allow(unreachable_code, clippy::all, clippy::pedantic, clippy::nursery, clippy::restriction)]
-                if false {
-                    let output: #ty = loop {};
+                if let ::core::option::Option::Some(output) = ::core::option::Option::None::<#ty> {
                     return output;
                 }
             },
