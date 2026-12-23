@@ -82,11 +82,11 @@ sqlx_driver! {
     name: "demarcate-sqlx-postgres",
     database_name: "PostgreSQL",
     backend_doc: "A read-only transaction begins as `READ ONLY`, so PostgreSQL rejects a write in it.",
-    pool_doc: "A transaction with a timeout sets `statement_timeout` to the remaining time before every
-query. A query that starts after the deadline fails with
-[`TransactionError::TimedOut`]; a query that is running at the
-deadline is cancelled by the server and fails with a database error. The commit does not check the
-deadline.
+    pool_doc: "A transaction with a timeout sets `statement_timeout` to the remaining time before its first
+query, and again when less than half of that limit remains. A query that starts after the deadline
+fails with [`TransactionError::TimedOut`]. A query that is running at the deadline is cancelled by
+the server and fails with a database error; it can exceed the deadline by up to half of the
+timeout. The commit does not check the deadline.
 
 A statement that fails inside a transaction is recorded. When the transactional function then
 returns `Ok`, the commit checks with the server and returns

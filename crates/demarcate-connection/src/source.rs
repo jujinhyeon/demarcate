@@ -158,13 +158,16 @@ impl<B: ConnectionBackend> ConnectionSource<B> {
                     self.backend.acquire().await.map_err(cannot_get_connection)?
                 });
             }
-            if let Some(remaining) = holder.time_to_live()? {
+            if let Some(remaining) = holder.time_to_live()?
+                && holder.is_statement_limit_due(remaining)
+            {
                 let connection = guard.as_mut().expect("connection present");
                 if B::in_transaction(connection) {
-                    self.backend
-                        .apply_timeout(connection, remaining)
-                        .await
-                        .map_err(|error| TransactionError::system("Could not apply transaction timeout", error))?;
+                    if let Err(error) = self.backend.apply_timeout(connection, remaining).await {
+                        holder.statement_failed(&error);
+                        return Err(TransactionError::system("Could not apply transaction timeout", error));
+                    }
+                    holder.statement_limit_applied(remaining);
                 }
             }
             holder.requested();
@@ -218,9 +221,14 @@ impl<B: ConnectionBackend> ConnectionHandle<B> {
 
     /// Records the outcome of a statement that ran on this connection, so that a commit can detect
     /// a transaction that a failed statement left unable to commit.
+    ///
+    /// Pass `None` only when the database executed the statement. Preparing a statement does not
+    /// show that the transaction is usable.
     pub fn statement_finished(&self, error: Option<&B::Error>) {
-        if let (Some(holder), Some(error)) = (self.transaction_holder(), error) {
-            holder.statement_failed(error);
+        let Some(holder) = self.transaction_holder() else { return };
+        match error {
+            Some(error) => holder.statement_failed(error),
+            None => holder.statement_succeeded(),
         }
     }
 }

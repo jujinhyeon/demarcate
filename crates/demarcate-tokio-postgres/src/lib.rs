@@ -144,10 +144,10 @@ pub type ConnectionHolder = demarcate_connection::ConnectionHolder<TokioPostgres
 /// transactional function: while it is alive the connection is in use, and a second request for
 /// it returns an error.
 ///
-/// A transaction with a timeout sets `statement_timeout` to the remaining time each time a
-/// client is handed out. A request after the deadline fails with
-/// [`TransactionError::TimedOut`]; a statement that is running at the deadline is cancelled by
-/// the server.
+/// A transaction with a timeout sets `statement_timeout` to the remaining time when the first
+/// client is handed out, and again when less than half of that limit remains. A request after the
+/// deadline fails with [`TransactionError::TimedOut`]. A statement that is running at the deadline
+/// is cancelled by the server; it can exceed the deadline by up to half of the timeout.
 ///
 /// PostgreSQL aborts a transaction when a statement in it fails. The statements run on the
 /// client itself, so their failures are not seen here. The commit therefore asks the server

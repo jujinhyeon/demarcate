@@ -66,9 +66,15 @@ pub trait ConnectionBackend: Send + Sync + 'static {
         statement: &str,
     ) -> impl Future<Output = Result<(), Self::Error>> + Send;
 
-    /// Limits the statements that follow on the connection to the remaining time of the
-    /// transaction. It is called each time a connection that runs a transaction with a deadline is
-    /// handed out. The default does nothing; the deadline itself is checked in every case.
+    /// Limits each statement that follows on the connection to the remaining time of the
+    /// transaction. The default does nothing; the deadline itself is checked each time the
+    /// connection is handed out.
+    ///
+    /// It is called before the first statement of a transaction with a deadline, and again when
+    /// less than half of the last limit remains. A statement that is running at the deadline can
+    /// therefore exceed it by up to half of the timeout. It is also called again after a rollback
+    /// to a savepoint, which can undo the limit, and not while a failed statement leaves the
+    /// transaction unusable.
     fn apply_timeout(
         &self,
         _connection: &mut Self::Connection,

@@ -43,6 +43,19 @@ impl<C> Drop for Lease<C> {
     }
 }
 
+/// The time limit that the database applies to each statement of the transaction.
+#[derive(Clone, Copy, Default)]
+struct StatementLimit {
+    applied: Option<Duration>,
+    suspended: bool,
+}
+
+impl StatementLimit {
+    fn is_due(self, remaining: Duration) -> bool {
+        !self.suspended && self.applied.is_none_or(|applied| remaining < applied / 2)
+    }
+}
+
 /// The connection of one transaction, or of one synchronization scope without a transaction,
 /// bound to the transaction context under the key of its [`ConnectionSource`](crate::ConnectionSource).
 ///
@@ -58,6 +71,7 @@ pub struct ConnectionHolder<B: ConnectionBackend> {
     transaction_active: AtomicBool,
     ended: AtomicBool,
     deadline: Mutex<Option<Instant>>,
+    statement_limit: Mutex<StatementLimit>,
     savepoint_counter: AtomicU32,
     reference_count: AtomicUsize,
 }
@@ -74,6 +88,7 @@ impl<B: ConnectionBackend> ConnectionHolder<B> {
             transaction_active: AtomicBool::new(false),
             ended: AtomicBool::new(false),
             deadline: Mutex::new(None),
+            statement_limit: Mutex::new(StatementLimit::default()),
             savepoint_counter: AtomicU32::new(0),
             reference_count: AtomicUsize::new(0),
         }
@@ -121,6 +136,27 @@ impl<B: ConnectionBackend> ConnectionHolder<B> {
         let depth = self.savepoints.lock().expect("savepoints lock").len();
         let mut aborted = self.aborted_depth.lock().expect("aborted lock");
         *aborted = Some(aborted.map_or(depth, |existing| existing.min(depth)));
+        self.statement_limit.lock().expect("statement limit lock").suspended = true;
+    }
+    /// Records that the database executed a statement on the connection of this transaction.
+    ///
+    /// After a failed statement this shows that the transaction accepts statements again, for
+    /// example because the application rolled back to a savepoint with SQL of its own. The
+    /// rollback can have undone the statement time limit, so the next statement sets it again.
+    pub fn statement_succeeded(&self) {
+        let mut limit = self.statement_limit.lock().expect("statement limit lock");
+        if limit.suspended {
+            *limit = StatementLimit::default();
+        }
+    }
+    pub(crate) fn is_statement_limit_due(&self, remaining: Duration) -> bool {
+        self.statement_limit.lock().expect("statement limit lock").is_due(remaining)
+    }
+    pub(crate) fn statement_limit_applied(&self, limit: Duration) {
+        self.statement_limit.lock().expect("statement limit lock").applied = Some(limit);
+    }
+    fn forget_statement_limit(&self) {
+        *self.statement_limit.lock().expect("statement limit lock") = StatementLimit::default();
     }
     /// Records that the database rolled the whole transaction back, so that the connection is no
     /// longer in a transaction. Every further use of the connection in this transaction is refused,
@@ -177,6 +213,7 @@ impl<B: ConnectionBackend> ConnectionHolder<B> {
         *self.rollback_only_depth.lock().expect("rollback-only lock") = Some(0);
     }
     pub(crate) fn savepoint_rolled_back(&self, name: &str) {
+        self.forget_statement_limit();
         let Some(index) = self.savepoint_index(name) else { return };
         for marked in [&self.rollback_only_depth, &self.aborted_depth] {
             let mut marked = marked.lock().expect("mark lock");
@@ -245,6 +282,7 @@ impl<B: ConnectionBackend> ConnectionHolder<B> {
         *self.aborted_depth.lock().expect("aborted lock") = None;
         self.savepoints.lock().expect("savepoints lock").clear();
         *self.deadline.lock().expect("deadline lock") = None;
+        self.forget_statement_limit();
         self.set_transaction_active(false);
         self.ended.store(false, Ordering::SeqCst);
         self.savepoint_counter.store(0, Ordering::SeqCst);
@@ -293,5 +331,28 @@ impl<B: ConnectionBackend> ResourceHolder for ConnectionHolder<B> {
     fn unbound(&self) {}
     fn is_void(&self) -> bool {
         false
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const LIMIT: Duration = Duration::from_secs(10);
+
+    #[test]
+    fn a_limit_is_due_before_the_first_statement_and_below_half_of_the_applied_one() {
+        let applied = StatementLimit { applied: Some(LIMIT), suspended: false };
+
+        assert!(StatementLimit::default().is_due(LIMIT));
+        assert!(!applied.is_due(LIMIT));
+        assert!(!applied.is_due(LIMIT / 2));
+        assert!(applied.is_due(LIMIT / 2 - Duration::from_nanos(1)));
+    }
+
+    #[test]
+    fn no_limit_is_due_after_a_failed_statement() {
+        assert!(!StatementLimit { applied: None, suspended: true }.is_due(LIMIT));
+        assert!(!StatementLimit { applied: Some(LIMIT), suspended: true }.is_due(Duration::from_nanos(1)));
     }
 }

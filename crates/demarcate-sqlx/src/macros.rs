@@ -288,6 +288,9 @@ macro_rules! sqlx_driver {
                         match rows.try_next().await {
                             Ok(Some(step)) => yield step,
                             Ok(None) => {
+                                if let Some(holder) = &transaction {
+                                    holder.statement_succeeded();
+                                }
                                 break;
                             }
                             Err(error) => {
@@ -330,7 +333,9 @@ macro_rules! sqlx_driver {
                 Box::pin(async move {
                     let mut connection = pool.acquire().await.map_err(into_sqlx)?;
                     let result = (&mut *connection).prepare_with(sql, parameters).await;
-                    connection.0.statement_finished(result.as_ref().err());
+                    if let Err(error) = &result {
+                        connection.0.statement_finished(Some(error));
+                    }
                     result
                 })
             }
@@ -346,7 +351,9 @@ macro_rules! sqlx_driver {
                 Box::pin(async move {
                     let mut connection = pool.acquire().await.map_err(into_sqlx)?;
                     let result = (&mut *connection).describe(sql).await;
-                    connection.0.statement_finished(result.as_ref().err());
+                    if let Err(error) = &result {
+                        connection.0.statement_finished(Some(error));
+                    }
                     result
                 })
             }

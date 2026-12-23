@@ -240,7 +240,7 @@ macro_rules! diesel_driver {
         /// A transaction with a timeout checks its deadline each time a connection is handed out: a
         /// request after the deadline fails with [`TransactionError::TimedOut`]. On PostgreSQL it also
         /// sets `statement_timeout`, so that the server cancels a statement that is running at the
-        /// deadline.
+        /// deadline; the statement can exceed the deadline by up to half of the timeout.
         ///
         /// The statements run on the connection itself, so their failures are not seen here. On
         /// PostgreSQL the commit therefore asks the server whether the transaction is usable and returns
