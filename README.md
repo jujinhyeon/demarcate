@@ -104,10 +104,23 @@ replace the manager that is there.
 The module of each driver has these functions: `demarcate::postgres`,
 `mysql`, `sqlite`, `sea_orm`, `tokio_postgres`, `diesel_async::postgres`
 and `diesel_async::mysql`. The tokio-postgres and diesel-async modules
-have `install` and `install_as` only, so build that pool yourself. For
+have no `install_from` functions, so build that pool yourself. For
 PostgreSQL, these libraries take the TLS connector as code: deadpool-postgres
 as an argument of its manager, and diesel-async in a custom setup function.
 A URL cannot turn TLS on there.
+
+`install_with(pool, settings)` takes the settings of the manager, for
+example another default timeout. Start from `default_manager_settings()` of
+the same module, which allows nested transactions;
+`ManagerSettings::default()` does not:
+
+```rust
+use demarcate::ManagerSettings;
+use demarcate::postgres::{default_manager_settings, install_with};
+
+let settings = ManagerSettings { default_timeout: Some(Duration::from_secs(5)), ..default_manager_settings() };
+let pool = install_with(pg_pool, settings)?;
+```
 
 To do the wiring yourself, create the manager with `manager(pool)` and
 register it with `demarcate::registry()`.
@@ -115,6 +128,24 @@ register it with `demarcate::registry()`.
 A `#[transactional]` function is an `async fn` that returns `Result<T, E>`
 where `E: From<demarcate::TransactionError>`, because beginning, committing
 and rolling back can fail.
+
+Keep the `TransactionError` when you convert it. An error type that maps it
+to a failure of something else, such as an external service, hides a missing
+manager or a call inside a transaction:
+
+```rust
+#[derive(Debug, thiserror::Error)]
+enum MailError {
+    #[error("the mail service is unavailable")]
+    Unavailable,
+    #[error(transparent)]
+    Transaction(#[from] demarcate::TransactionError),
+}
+```
+
+A function with `propagation = Never` that names no manager also runs in a
+process without a default manager, as long as no transaction is active. A
+test of such a function needs no database.
 
 On an `impl` block the attribute applies to every `async fn` in the block,
 and a declaration on a method overrides it, as with a class-level
@@ -236,10 +267,15 @@ savepoints.
   thread-bound state in Spring. Use them from one future at a time and
   complete transactions in reverse order of creation.
 - `read_only` begins the transaction as `READ ONLY`, so PostgreSQL rejects
-  a write in it. Spring only passes the flag to the JDBC driver.
+  a write in it. Spring passes the flag to the JDBC driver; the PostgreSQL
+  driver then begins the transaction as `READ ONLY` by default.
 - `timeout` is checked when a connection is used. A function that passes
   its deadline and runs no more queries still commits. A query after the
-  deadline fails with `TimedOut`.
+  deadline fails with `TimedOut`. On PostgreSQL the server also cancels a
+  statement that is running at the deadline. demarcate sends that limit
+  before the first statement and again when less than half of it remains,
+  so a running statement can exceed the deadline by up to half of the
+  timeout.
 - Each nested `#[transactional]` call adds stack depth. A recursion of
   more than about a hundred transactional calls can overflow the stack
   of a Tokio worker thread in a debug build.
@@ -334,6 +370,28 @@ loud:
 - An error raised inside a query through `TransactionalPool` arrives as
   `sqlx::Error::Configuration` that wraps the `TransactionError`, because
   the `sqlx::Executor` trait fixes the error type.
+
+## Testing your code
+
+`demarcate::testing` has two functions for tests:
+
+- `rolled_back(future)` runs the future in a transaction that always rolls
+  back, and returns its output. The transactional functions that it calls
+  join that transaction. A `RequiresNew` function still commits its own.
+- `with_registry(registry, future)` gives the future its own transaction
+  managers, so that tests of one process can use different pools or
+  settings without `install`.
+
+```rust
+let registry = TransactionManagerRegistry::new();
+registry.set_default(Arc::new(demarcate::postgres::manager(pool.clone())));
+
+with_registry(Arc::new(registry), rolled_back(async {
+    orders.place("book").await.unwrap();
+    assert_eq!(orders.count().await.unwrap(), 1);
+}))
+.await?;
+```
 
 ## Crates
 
